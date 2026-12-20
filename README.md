@@ -72,6 +72,10 @@ for (const r of reports) {
 
 Public order book endpoints do not need credentials. If you extend this tool with authenticated endpoints, use strict IP whitelists and grant API keys only the minimum permissions needed for the required capabilities.
 
+## Underlying SDKs
+
+Built with the MIT-licensed TypeScript exchange SDKs from [Siebly](https://siebly.com) ([docs](https://docs.siebly.com/)).
+
 ## Licence
 
 MIT
