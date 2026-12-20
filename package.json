@@ -1,0 +1,60 @@
+{
+  "name": "crypto-orderbook-depth",
+  "version": "0.1.0",
+  "description": "Zero-config TypeScript CLI and library to measure live L2 order book depth, spread, and notional execution slippage across Hyperliquid and 9 major crypto exchanges.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "crypto-depth": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/cli.js"
+  },
+  "keywords": [
+    "hyperliquid",
+    "orderbook",
+    "liquidity",
+    "slippage",
+    "market-depth",
+    "crypto",
+    "typescript",
+    "nodejs",
+    "cli",
+    "binance",
+    "bybit",
+    "okx",
+    "bitget",
+    "kucoin",
+    "gateio",
+    "coinbase",
+    "kraken",
+    "htx"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@siebly/hyperliquid-api": "^1.0.5",
+    "binance": "latest",
+    "bybit-api": "latest",
+    "okx-api": "latest",
+    "bitget-api": "latest",
+    "kucoin-api": "latest",
+    "gateio-api": "latest",
+    "coinbase-api": "latest",
+    "@siebly/kraken-api": "latest",
+    "@siebly/htx-api": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}
