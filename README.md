@@ -19,6 +19,27 @@ No API keys or wallet private keys are required: every request reads public mark
 | Kraken | `XXBTZUSD` | `@siebly/kraken-api` |
 | HTX | `BTCUSDT` | `@siebly/htx-api` |
 
+## Install from npm
+
+Run it straight away with `npx`:
+
+```bash
+npx crypto-orderbook-depth --help
+```
+
+Or install it globally to get the `crypto-depth` command:
+
+```bash
+npm install -g crypto-orderbook-depth
+crypto-depth --help
+```
+
+Use it as a library in your own project:
+
+```bash
+npm install crypto-orderbook-depth
+```
+
 ## Quick start
 
 ```bash
