@@ -1,6 +1,32 @@
 #!/usr/bin/env node
-import { fetchAllDepthReports } from './index.js';
-import { ALL_EXCHANGES, type ExchangeDepthReport, type ExchangeId } from './types.js';
+import { readFileSync, realpathSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  ALL_EXCHANGES,
+  DEFAULT_DEPTH,
+  DEFAULT_TIMEOUT_MS,
+  fetchAllDepthReports,
+  normalizeBaseSymbol,
+  validateDepth,
+  validateExchanges,
+  validateNotionalUsd,
+  validateTimeoutMs,
+  type ExchangeDepthReport,
+  type ExchangeId,
+} from './index.js';
+
+function getPackageVersion(): string {
+  try {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const pkg = JSON.parse(readFileSync(resolve(dir, '../package.json'), 'utf8')) as {
+      version?: string;
+    };
+    return pkg.version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
 
 function printHelp(): void {
   console.log(`crypto-depth - Measure live L2 order book depth and execution slippage across 10 exchanges
@@ -13,82 +39,96 @@ Options:
   --notional <USD>       Order size in USD to simulate on bid & ask books (default: 100000)
   --exchanges <LIST>     Comma-separated exchanges or "all" (default: all)
                          Supported: ${ALL_EXCHANGES.join(', ')}
-  --depth <N>            Order book levels requested per exchange (default: 100)
+  --depth <N>            Order book levels requested per exchange (default: ${DEFAULT_DEPTH})
+  --timeout <MS>         Per-exchange request timeout in ms (default: ${DEFAULT_TIMEOUT_MS})
   --json                 Emit machine-readable JSON
+  -v, --version          Print CLI version
   -h, --help             Show this help message
 `);
 }
 
-function parseArgs(argv: string[]): {
+export class CliUsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CliUsageError';
+  }
+}
+
+export function parseArgs(argv: string[]): {
   symbol: string;
   notionalUsd: number;
   exchanges: ExchangeId[];
   depth: number;
+  timeoutMs: number;
   json: boolean;
+  action?: 'help' | 'version';
 } {
   let symbol = 'BTC';
   let notionalUsd = 100_000;
   let exchanges: ExchangeId[] = [...ALL_EXCHANGES];
-  let depth = 100;
+  let depth = DEFAULT_DEPTH;
+  let timeoutMs = DEFAULT_TIMEOUT_MS;
   let json = false;
+
+  const requireValue = (flag: string, next: string | undefined): string => {
+    if (!next || next.startsWith('-')) {
+      throw new CliUsageError(`Missing value for ${flag}`);
+    }
+    return next;
+  };
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '-h' || arg === '--help') {
-      printHelp();
-      process.exit(0);
-    } else if (arg === '--json') {
+      return { symbol, notionalUsd, exchanges, depth, timeoutMs, json, action: 'help' };
+    }
+    if (arg === '-v' || arg === '--version') {
+      return { symbol, notionalUsd, exchanges, depth, timeoutMs, json, action: 'version' };
+    }
+    if (arg === '--json') {
       json = true;
-    } else if (arg === '--symbol' && argv[i + 1]) {
-      symbol = argv[++i];
-    } else if (arg === '--notional' && argv[i + 1]) {
-      const parsed = Number(argv[++i]);
-      if (!Number.isFinite(parsed) || parsed <= 0) {
-        throw new Error(`Invalid --notional value: ${argv[i]}`);
-      }
-      notionalUsd = parsed;
-    } else if (arg === '--depth' && argv[i + 1]) {
-      const parsed = Number(argv[++i]);
-      if (!Number.isFinite(parsed) || parsed <= 0) {
-        throw new Error(`Invalid --depth value: ${argv[i]}`);
-      }
-      depth = Math.floor(parsed);
-    } else if (arg === '--exchanges' && argv[i + 1]) {
-      const raw = argv[++i].trim().toLowerCase();
+    } else if (arg === '--symbol') {
+      symbol = normalizeBaseSymbol(requireValue(arg, argv[++i]));
+    } else if (arg === '--notional') {
+      notionalUsd = validateNotionalUsd(Number(requireValue(arg, argv[++i])));
+    } else if (arg === '--depth') {
+      depth = validateDepth(Number(requireValue(arg, argv[++i])));
+    } else if (arg === '--timeout') {
+      timeoutMs = validateTimeoutMs(Number(requireValue(arg, argv[++i])));
+    } else if (arg === '--exchanges') {
+      const raw = requireValue(arg, argv[++i]).trim().toLowerCase();
       if (raw !== 'all') {
-        const picked = raw.split(',').map((s) => s.trim()).filter(Boolean);
-        const invalid = picked.filter(
-          (p) => !ALL_EXCHANGES.includes(p as ExchangeId),
-        );
-        if (invalid.length) {
-          throw new Error(
-            `Unknown exchange(s): ${invalid.join(', ')}. Supported: ${ALL_EXCHANGES.join(', ')}`,
-          );
-        }
-        exchanges = picked as ExchangeId[];
+        const picked = raw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean) as ExchangeId[];
+        exchanges = validateExchanges(picked);
       }
+    } else {
+      throw new CliUsageError(`Unknown argument: ${arg}. Run with --help for usage.`);
     }
   }
 
-  return { symbol, notionalUsd, exchanges, depth, json };
+  return { symbol, notionalUsd, exchanges, depth, timeoutMs, json };
 }
 
 function fmtUsd(value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value)) return '-';
+  if (value === undefined) return '-';
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
   if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}k`;
   return `$${value.toFixed(0)}`;
 }
 
 function fmtBps(value: number | null | undefined, full = true): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '-';
+  if (value === null || value === undefined) return '-';
   const suffix = full ? '' : '*';
   return `${value.toFixed(2)}${suffix}`;
 }
 
 function printTable(reports: ExchangeDepthReport[], symbol: string, notionalUsd: number): void {
-  console.log(`\nOrder Book Depth & Slippage Report: ${symbol.toUpperCase()} | Notional: $${notionalUsd.toLocaleString('en-US')}`);
-  console.log('(* indicates the fetched order book levels did not cover the full target notional)\n');
+  console.log(
+    `\nLive L2 Order Book Depth & Slippage - ${symbol} ($${notionalUsd.toLocaleString('en-US')} notional)\n`,
+  );
 
   const headers = [
     'Exchange',
@@ -154,9 +194,23 @@ function printTable(reports: ExchangeDepthReport[], symbol: string, notionalUsd:
   console.log('');
 }
 
-async function main(): Promise<void> {
-  const opts = parseArgs(process.argv.slice(2));
-  const reports = await fetchAllDepthReports(opts);
+export async function runCli(argv: string[]): Promise<void> {
+  const opts = parseArgs(argv);
+  if (opts.action === 'help') {
+    printHelp();
+    return;
+  }
+  if (opts.action === 'version') {
+    console.log(getPackageVersion());
+    return;
+  }
+  const reports = await fetchAllDepthReports({
+    symbol: opts.symbol,
+    notionalUsd: opts.notionalUsd,
+    exchanges: opts.exchanges,
+    depth: opts.depth,
+    timeoutMs: opts.timeoutMs,
+  });
   if (opts.json) {
     console.log(JSON.stringify(reports, null, 2));
   } else {
@@ -164,7 +218,17 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+const isEntrypoint = (() => {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+
+if (isEntrypoint) {
+  runCli(process.argv.slice(2)).catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(err instanceof CliUsageError ? 2 : 1);
+  });
+}

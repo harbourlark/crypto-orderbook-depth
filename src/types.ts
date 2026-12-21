@@ -71,4 +71,6 @@ export interface DepthQueryOptions {
   notionalUsd: number;
   exchanges?: ExchangeId[];
   depth?: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
 }

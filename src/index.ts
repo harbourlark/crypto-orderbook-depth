@@ -1,38 +1,88 @@
-import { fetchExchangeOrderBook } from './exchanges.js';
+import { fetchExchangeOrderBook, resetExchangeClients } from './exchanges.js';
 import { computeDepthReport } from './metrics.js';
+import type { DepthQueryOptions, ExchangeDepthReport } from './types.js';
 import {
-  ALL_EXCHANGES,
-  type DepthQueryOptions,
-  type ExchangeDepthReport,
-} from './types.js';
+  normalizeBaseSymbol,
+  validateDepth,
+  validateExchanges,
+  validateNotionalUsd,
+  validateTimeoutMs,
+} from './validation.js';
 
 export * from './types.js';
-export { fetchExchangeOrderBook } from './exchanges.js';
-export { computeDepthReport } from './metrics.js';
+export * from './validation.js';
+export { fetchExchangeOrderBook, resetExchangeClients };
+export { computeDepthReport };
+
+function withTimeoutAndAbort<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(new Error(`${label} aborted`));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    const onAbort = () => {
+      cleanup();
+      reject(new Error(`${label} aborted`));
+    };
+
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+    };
+
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    promise.then(
+      (value) => {
+        cleanup();
+        resolve(value);
+      },
+      (err) => {
+        cleanup();
+        reject(err);
+      },
+    );
+  });
+}
 
 export async function fetchAllDepthReports(
   options: DepthQueryOptions,
 ): Promise<ExchangeDepthReport[]> {
-  const exchanges = options.exchanges?.length
-    ? options.exchanges
-    : [...ALL_EXCHANGES];
-  const depth = options.depth ?? 100;
+  const symbol = normalizeBaseSymbol(options.symbol);
+  const notionalUsd = validateNotionalUsd(options.notionalUsd);
+  const exchanges = validateExchanges(options.exchanges);
+  const depth = validateDepth(options.depth);
+  const timeoutMs = validateTimeoutMs(options.timeoutMs);
 
   const settled = await Promise.all(
     exchanges.map(async (exchange): Promise<ExchangeDepthReport> => {
       const started = performance.now();
       try {
-        const book = await fetchExchangeOrderBook(exchange, options.symbol, depth);
-        return computeDepthReport(book, options.notionalUsd);
+        const book = await withTimeoutAndAbort(
+          fetchExchangeOrderBook(exchange, symbol, depth),
+          timeoutMs,
+          `${exchange} order book request`,
+          options.signal,
+        );
+        return computeDepthReport(book, notionalUsd);
       } catch (err) {
         return {
           exchange,
-          market: options.symbol.toUpperCase(),
-          symbol: options.symbol.toUpperCase(),
+          market: symbol,
+          symbol,
           status: 'error',
           error: err instanceof Error ? err.message : String(err),
           latencyMs: Math.round(performance.now() - started),
-          notionalUsd: options.notionalUsd,
+          notionalUsd,
         };
       }
     }),

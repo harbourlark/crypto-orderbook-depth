@@ -9,6 +9,35 @@ import { CBAdvancedTradeClient } from 'coinbase-api';
 import { SpotClient as KrakenSpotClient } from '@siebly/kraken-api';
 import { SpotClient as HtxSpotClient } from '@siebly/htx-api';
 import type { BookLevel, ExchangeId, NormalizedOrderBook } from './types.js';
+import { normalizeBaseSymbol, validateDepth } from './validation.js';
+
+interface ClientCache {
+  hyperliquid?: HyperliquidClient;
+  binance?: BinanceClient;
+  bybit?: BybitClient;
+  okx?: OkxClient;
+  bitget?: BitgetClient;
+  kucoin?: KucoinSpotClient;
+  gate?: GateClient;
+  coinbase?: CBAdvancedTradeClient;
+  kraken?: KrakenSpotClient;
+  htx?: HtxSpotClient;
+}
+
+const clients: ClientCache = {};
+
+export function resetExchangeClients(): void {
+  delete clients.hyperliquid;
+  delete clients.binance;
+  delete clients.bybit;
+  delete clients.okx;
+  delete clients.bitget;
+  delete clients.kucoin;
+  delete clients.gate;
+  delete clients.coinbase;
+  delete clients.kraken;
+  delete clients.htx;
+}
 
 function parseTupleLevels(
   rows: ReadonlyArray<ReadonlyArray<string | number>>,
@@ -24,24 +53,18 @@ function parseTupleLevels(
   return levels;
 }
 
-function normalizeBase(symbol: string): string {
-  return symbol
-    .trim()
-    .toUpperCase()
-    .replace(/[-/_]?(USDT|USDC|USD|PERP)$/, '');
-}
-
 export async function fetchExchangeOrderBook(
   exchange: ExchangeId,
   rawSymbol: string,
-  depth = 100,
+  rawDepth = 100,
 ): Promise<NormalizedOrderBook> {
-  const base = normalizeBase(rawSymbol);
+  const base = normalizeBaseSymbol(rawSymbol);
+  const depth = validateDepth(rawDepth);
   const started = performance.now();
 
   switch (exchange) {
     case 'hyperliquid': {
-      const client = new HyperliquidClient();
+      const client = (clients.hyperliquid ??= new HyperliquidClient());
       const book = await client.getOrderBook({ coin: base });
       if (!book || !book.levels) {
         throw new Error(`No order book returned for ${base} on Hyperliquid`);
@@ -59,7 +82,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'binance': {
-      const client = new BinanceClient();
+      const client = (clients.binance ??= new BinanceClient());
       const market = `${base}USDT`;
       const book = await client.getOrderBook({
         symbol: market,
@@ -77,7 +100,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'bybit': {
-      const client = new BybitClient();
+      const client = (clients.bybit ??= new BybitClient());
       const market = `${base}USDT`;
       const res = await client.getOrderbook({
         category: 'spot',
@@ -96,7 +119,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'okx': {
-      const client = new OkxClient();
+      const client = (clients.okx ??= new OkxClient());
       const market = `${base}-USDT`;
       const books = await client.getOrderBook({
         instId: market,
@@ -118,7 +141,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'bitget': {
-      const client = new BitgetClient();
+      const client = (clients.bitget ??= new BitgetClient());
       const market = `${base}USDT`;
       const res = await client.getSpotOrderBookDepth({
         symbol: market,
@@ -137,7 +160,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'kucoin': {
-      const client = new KucoinSpotClient();
+      const client = (clients.kucoin ??= new KucoinSpotClient());
       const market = `${base}-USDT`;
       const res = await client.getOrderBookLevel100({ symbol: market });
       return {
@@ -152,7 +175,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'gate': {
-      const client = new GateClient();
+      const client = (clients.gate ??= new GateClient());
       const market = `${base}_USDT`;
       const book = await client.getSpotOrderBook({
         currency_pair: market,
@@ -170,7 +193,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'coinbase': {
-      const client = new CBAdvancedTradeClient();
+      const client = (clients.coinbase ??= new CBAdvancedTradeClient());
       const market = `${base}-USD`;
       const res = await client.getPublicProductBook({
         product_id: market,
@@ -194,7 +217,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'kraken': {
-      const client = new KrakenSpotClient();
+      const client = (clients.kraken ??= new KrakenSpotClient());
       const krakenBase = base === 'BTC' ? 'XBT' : base;
       const market = `${krakenBase}USD`;
       const res = await client.getOrderBook({
@@ -218,7 +241,7 @@ export async function fetchExchangeOrderBook(
     }
 
     case 'htx': {
-      const client = new HtxSpotClient();
+      const client = (clients.htx ??= new HtxSpotClient());
       const market = `${base.toLowerCase()}usdt`;
       const res = await client.getMarketDepth({
         symbol: market,

@@ -1,102 +1,94 @@
 # crypto-orderbook-depth
 
-Zero-config TypeScript CLI and library to inspect live L2 order book depth, top-of-book spreads, and simulated USD notional execution slippage across Hyperliquid and 9 major crypto exchanges.
+Zero-config TypeScript CLI and library to measure live L2 order book depth, top-of-book spreads, and simulated USD notional execution slippage across Hyperliquid and 9 major crypto exchanges.
 
-No API keys or wallet private keys are required: every request reads public market depth endpoints directly through each exchange's typed TypeScript SDK.
+Every request reads public market depth endpoints directly through typed exchange SDKs from [Siebly](https://siebly.io) ([siebly.com](https://siebly.com), [docs.siebly.com](https://docs.siebly.com/)). No API keys or wallet private keys are required for public depth checks.
 
-## Supported exchanges
+## Supported exchanges (all 10 active Siebly SDKs)
 
-| Exchange | Market format | SDK dependency |
-| --- | --- | --- |
-| Hyperliquid | `BTC-PERP` | `@siebly/hyperliquid-api` |
-| Binance | `BTCUSDT` | `binance` |
-| Bybit | `BTCUSDT` | `bybit-api` |
-| OKX | `BTC-USDT` | `okx-api` |
-| Bitget | `BTCUSDT` | `bitget-api` |
-| KuCoin | `BTC-USDT` | `kucoin-api` |
-| Gate | `BTC_USDT` | `gateio-api` |
-| Coinbase | `BTC-USD` | `coinbase-api` |
-| Kraken | `XXBTZUSD` | `@siebly/kraken-api` |
-| HTX | `BTCUSDT` | `@siebly/htx-api` |
+| Exchange | Market format | SDK package | Documentation |
+| --- | --- | --- | --- |
+| Hyperliquid | `BTC-PERP` | [`@siebly/hyperliquid-api`](https://github.com/tiagosiebler/hyperliquid-api) | [docs.siebly.com/hyperliquid/](https://docs.siebly.com/hyperliquid/) |
+| Binance | `BTCUSDT` | [`binance`](https://github.com/tiagosiebler/binance) | [docs.siebly.com/binance/](https://docs.siebly.com/binance/) |
+| Bybit | `BTCUSDT` | [`bybit-api`](https://github.com/tiagosiebler/bybit-api) | [docs.siebly.com/bybit/](https://docs.siebly.com/bybit/) |
+| OKX | `BTC-USDT` | [`okx-api`](https://github.com/tiagosiebler/okx-api) | [docs.siebly.com/okx/](https://docs.siebly.com/okx/) |
+| Bitget | `BTCUSDT` | [`bitget-api`](https://github.com/tiagosiebler/bitget-api) | [docs.siebly.com/bitget/](https://docs.siebly.com/bitget/) |
+| KuCoin | `BTC-USDT` | [`kucoin-api`](https://github.com/tiagosiebler/kucoin-api) | [docs.siebly.com/kucoin/](https://docs.siebly.com/kucoin/) |
+| Gate | `BTC_USDT` | [`gateio-api`](https://github.com/tiagosiebler/gateio-api) | [docs.siebly.com/gate/](https://docs.siebly.com/gate/) |
+| Coinbase | `BTC-USD` | [`coinbase-api`](https://github.com/tiagosiebler/coinbase-api) | [docs.siebly.com/coinbase/](https://docs.siebly.com/coinbase/) |
+| Kraken | `XXBTZUSD` | [`@siebly/kraken-api`](https://github.com/tiagosiebler/kraken-api) | [docs.siebly.com/kraken/](https://docs.siebly.com/kraken/) |
+| HTX | `BTCUSDT` | [`@siebly/htx-api`](https://github.com/tiagosiebler/htx-api) | [docs.siebly.com/htx/](https://docs.siebly.com/htx/) |
 
-## Install from npm
+## Install
 
-Run it straight away with `npx`:
+Run straight away with `npx`:
 
 ```bash
-npx crypto-orderbook-depth --help
+npx crypto-orderbook-depth --symbol BTC --notional 100000
 ```
 
-Or install it globally to get the `crypto-depth` command:
+Install globally for the `crypto-depth` command:
 
 ```bash
 npm install -g crypto-orderbook-depth
-crypto-depth --help
+crypto-depth --symbol ETH --notional 50000 --exchanges hyperliquid,binance,okx,kraken
 ```
 
-Use it as a library in your own project:
+Or add it as a library in your own TypeScript project:
 
 ```bash
 npm install crypto-orderbook-depth
 ```
 
-## Quick start
+## CLI options
 
-```bash
-npm install
-npm run build
-node dist/cli.js --symbol BTC --notional 100000
+```text
+--symbol <ASSET>       Base asset to inspect (default: BTC)
+--notional <USD>       Order size in USD to simulate on bid & ask books (default: 100000)
+--exchanges <LIST>     Comma-separated exchanges or "all" (default: all)
+--depth <N>            Order book levels requested per exchange (default: 100, max: 500)
+--timeout <MS>         Per-exchange request timeout in ms (default: 8000, max: 60000)
+--json                 Emit machine-readable JSON
+-v, --version          Print CLI version
+-h, --help             Show help
 ```
 
-### JSON output for scripts and monitoring
-
-```bash
-node dist/cli.js --symbol ETH --notional 50000 --exchanges hyperliquid,binance,okx,coinbase --json
-```
-
-### CLI options
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--symbol <ASSET>` | `BTC` | Base asset to query across exchanges |
-| `--notional <USD>` | `100000` | Target USD order size walked across bids and asks |
-| `--exchanges <LIST>` | `all` | Comma-separated exchange IDs or `all` |
-| `--depth <N>` | `100` | Order book levels requested per exchange |
-| `--json` | `false` | Emit structured JSON instead of a table |
-
-## Programmatic usage
+## Library usage
 
 ```ts
 import { fetchAllDepthReports } from 'crypto-orderbook-depth';
 
+const controller = new AbortController();
+
 const reports = await fetchAllDepthReports({
-  symbol: 'SOL',
-  notionalUsd: 50_000,
-  exchanges: ['hyperliquid', 'binance', 'bybit', 'okx', 'coinbase'],
+  symbol: 'BTC',
+  notionalUsd: 250_000,
+  exchanges: ['hyperliquid', 'okx', 'kraken'],
+  depth: 100,
+  timeoutMs: 8_000,
+  signal: controller.signal,
 });
 
 for (const r of reports) {
   if (r.status === 'ok') {
-    console.log(
-      r.exchange,
-      'spread:',
-      r.spreadBps?.toFixed(2),
-      'bps | buy slip:',
-      r.buy?.slippageBps?.toFixed(2),
-      'bps',
-    );
+    console.log(r.exchange, r.market, r.spreadBps, r.buy?.slippageBps, r.sell?.slippageBps);
   }
 }
 ```
 
-## Notes on API keys
+## Development & live smoke check
 
-Public order book endpoints do not need credentials. If you extend this tool with authenticated endpoints, use strict IP whitelists and grant API keys only the minimum permissions needed for the required capabilities.
+```bash
+npm install
+npm run typecheck
+npm run build
+npm run smoke
+```
 
-## Underlying SDKs
+## Security note
 
-Built with the MIT-licensed TypeScript exchange SDKs from [Siebly](https://siebly.com) ([docs](https://docs.siebly.com/)).
+Public L2 order book queries need no credentials. If you extend this tool with authenticated exchange endpoints, configure strict IP whitelists on your API keys and grant only the minimum permissions required for your workflow. See [SECURITY.md](./SECURITY.md) for reporting guidelines.
 
-## Licence
+## License
 
 MIT

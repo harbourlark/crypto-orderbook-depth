@@ -1,6 +1,6 @@
 {
   "name": "crypto-orderbook-depth",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-config TypeScript CLI and library to measure live L2 order book depth, spread, and notional execution slippage across Hyperliquid and 9 major crypto exchanges.",
   "type": "module",
   "license": "MIT",
@@ -16,7 +16,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/cli.js"
+    "start": "node dist/cli.js",
+    "smoke": "node dist/smoke.js"
   },
   "keywords": [
     "hyperliquid",
@@ -58,7 +59,11 @@
     "typescript": "^5.8.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "CHANGELOG.md"
   ],
   "repository": {
     "type": "git",
