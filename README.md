@@ -1,5 +1,7 @@
 # crypto-orderbook-depth
 
+[![npm version](https://img.shields.io/npm/v/crypto-orderbook-depth.svg)](https://www.npmjs.com/package/crypto-orderbook-depth)
+
 Zero-config TypeScript CLI and library to measure live L2 order book depth, top-of-book spreads, order book imbalance, and simulated USD notional execution slippage across Hyperliquid and 9 major crypto exchanges.
 
 Every request reads public market depth endpoints directly through typed exchange SDKs from [Siebly](https://siebly.io) ([siebly.com](https://siebly.com), [docs.siebly.com](https://docs.siebly.com/)). No API keys or wallet private keys are required for public depth checks.
