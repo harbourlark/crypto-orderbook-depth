@@ -8,10 +8,12 @@ import {
   DEFAULT_TIMEOUT_MS,
   fetchAllDepthReports,
   normalizeBaseSymbol,
+  summariseCrossExchangeLiquidity,
   validateDepth,
   validateExchanges,
   validateNotionalUsd,
   validateTimeoutMs,
+  type CrossExchangeLiquiditySummary,
   type ExchangeDepthReport,
   type ExchangeId,
 } from './index.js';
@@ -41,6 +43,7 @@ Options:
                          Supported: ${ALL_EXCHANGES.join(', ')}
   --depth <N>            Order book levels requested per exchange (default: ${DEFAULT_DEPTH})
   --timeout <MS>         Per-exchange request timeout in ms (default: ${DEFAULT_TIMEOUT_MS})
+  --summary              Include consolidated cross-exchange liquidity summary
   --json                 Emit machine-readable JSON
   -v, --version          Print CLI version
   -h, --help             Show this help message
@@ -60,6 +63,7 @@ export function parseArgs(argv: string[]): {
   exchanges: ExchangeId[];
   depth: number;
   timeoutMs: number;
+  summary: boolean;
   json: boolean;
   action?: 'help' | 'version';
 } {
@@ -68,6 +72,7 @@ export function parseArgs(argv: string[]): {
   let exchanges: ExchangeId[] = [...ALL_EXCHANGES];
   let depth = DEFAULT_DEPTH;
   let timeoutMs = DEFAULT_TIMEOUT_MS;
+  let summary = false;
   let json = false;
 
   const requireValue = (flag: string, next: string | undefined): string => {
@@ -80,13 +85,15 @@ export function parseArgs(argv: string[]): {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '-h' || arg === '--help') {
-      return { symbol, notionalUsd, exchanges, depth, timeoutMs, json, action: 'help' };
+      return { symbol, notionalUsd, exchanges, depth, timeoutMs, summary, json, action: 'help' };
     }
     if (arg === '-v' || arg === '--version') {
-      return { symbol, notionalUsd, exchanges, depth, timeoutMs, json, action: 'version' };
+      return { symbol, notionalUsd, exchanges, depth, timeoutMs, summary, json, action: 'version' };
     }
     if (arg === '--json') {
       json = true;
+    } else if (arg === '--summary') {
+      summary = true;
     } else if (arg === '--symbol') {
       symbol = normalizeBaseSymbol(requireValue(arg, argv[++i]));
     } else if (arg === '--notional') {
@@ -109,7 +116,7 @@ export function parseArgs(argv: string[]): {
     }
   }
 
-  return { symbol, notionalUsd, exchanges, depth, timeoutMs, json };
+  return { symbol, notionalUsd, exchanges, depth, timeoutMs, summary, json };
 }
 
 function fmtUsd(value: number | undefined): string {
@@ -123,6 +130,37 @@ function fmtBps(value: number | null | undefined, full = true): string {
   if (value === null || value === undefined) return '-';
   const suffix = full ? '' : '*';
   return `${value.toFixed(2)}${suffix}`;
+}
+
+function printSummary(summary: CrossExchangeLiquiditySummary): void {
+  console.log('Cross-Exchange Liquidity Summary:');
+  console.log(
+    `  Venues: ${summary.healthyVenues} ok, ${summary.erroredVenues} error`,
+  );
+  if (summary.consolidatedBestBid && summary.consolidatedBestAsk) {
+    console.log(
+      `  Consolidated BBO: bid ${summary.consolidatedBestBid.price.toFixed(2)} (${summary.consolidatedBestBid.exchange}) / ask ${summary.consolidatedBestAsk.price.toFixed(2)} (${summary.consolidatedBestAsk.exchange}) | spread ${fmtBps(summary.consolidatedSpreadBps)} bps${summary.crossedBook ? ' [CROSSED]' : ''}`,
+    );
+  }
+  if (summary.medianMidPrice !== null) {
+    console.log(
+      `  Median mid: ${summary.medianMidPrice.toFixed(2)} | dispersion: ${fmtBps(summary.midDispersionBps)} bps`,
+    );
+  }
+  console.log(
+    `  Aggregate depth: +/-10bps ${fmtUsd(summary.totalDepthWithin10BpsUsd.total)} | +/-50bps ${fmtUsd(summary.totalDepthWithin50BpsUsd.total)}`,
+  );
+  if (summary.bestBuyVenue && summary.bestSellVenue) {
+    console.log(
+      `  Lowest slippage: buy ${summary.bestBuyVenue.exchange} (${fmtBps(summary.bestBuyVenue.slippageBps)} bps) | sell ${summary.bestSellVenue.exchange} (${fmtBps(summary.bestSellVenue.slippageBps)} bps)`,
+    );
+  }
+  if (summary.deepestVenue10Bps) {
+    console.log(
+      `  Deepest +/-10bps venue: ${summary.deepestVenue10Bps.exchange} (${fmtUsd(summary.deepestVenue10Bps.depthUsd)})`,
+    );
+  }
+  console.log('');
 }
 
 function printTable(reports: ExchangeDepthReport[], symbol: string, notionalUsd: number): void {
@@ -211,10 +249,14 @@ export async function runCli(argv: string[]): Promise<void> {
     depth: opts.depth,
     timeoutMs: opts.timeoutMs,
   });
+  const summary = opts.summary ? summariseCrossExchangeLiquidity(reports) : undefined;
   if (opts.json) {
-    console.log(JSON.stringify(reports, null, 2));
+    console.log(JSON.stringify(summary ? { reports, summary } : reports, null, 2));
   } else {
     printTable(reports, opts.symbol, opts.notionalUsd);
+    if (summary) {
+      printSummary(summary);
+    }
   }
 }
 

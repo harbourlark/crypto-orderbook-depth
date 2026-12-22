@@ -1,7 +1,7 @@
 {
   "name": "crypto-orderbook-depth",
-  "version": "0.1.1",
-  "description": "Zero-config TypeScript CLI and library to measure live L2 order book depth, spread, and notional execution slippage across Hyperliquid and 9 major crypto exchanges.",
+  "version": "0.2.0",
+  "description": "Zero-config TypeScript CLI and library to measure live L2 order book depth, spread, order book imbalance, and notional execution slippage across Hyperliquid and 9 major crypto exchanges.",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -11,16 +11,29 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./analytics": {
+      "types": "./dist/analytics.d.ts",
+      "import": "./dist/analytics.js"
     }
   },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs",
     "start": "node dist/cli.js",
-    "smoke": "node dist/smoke.js"
+    "smoke": "node dist/smoke.js",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "keywords": [
     "hyperliquid",
+    "hyperliquid-api",
+    "hyperliquid-sdk",
+    "hyperliquid-typescript-sdk",
+    "hyperliquid-javascript-sdk",
+    "binance-api",
+    "binance-typescript-sdk",
+    "crypto-exchange-api",
     "orderbook",
     "liquidity",
     "slippage",
@@ -29,6 +42,7 @@
     "typescript",
     "nodejs",
     "cli",
+    "siebly",
     "binance",
     "bybit",
     "okx",
@@ -69,7 +83,7 @@
     "type": "git",
     "url": "git+https://github.com/harbourlark/crypto-orderbook-depth.git"
   },
-  "homepage": "https://github.com/harbourlark/crypto-orderbook-depth#readme",
+  "homepage": "https://docs.siebly.com/",
   "bugs": {
     "url": "https://github.com/harbourlark/crypto-orderbook-depth/issues"
   }

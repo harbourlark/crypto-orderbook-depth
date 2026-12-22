@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 - 2026-12-22
+
+- Add pure zero-network `crypto-orderbook-depth/analytics` subpath exporting `computeOrderBookImbalance`, `rankVenuesByExecutionCost`, `summariseCrossExchangeLiquidity`, and `buildSlippageCurve`.
+- Add CLI `--summary` flag to print consolidated cross-exchange liquidity, BBO, dispersion, and lowest-slippage venue metrics (or emit `{ reports, summary }` with `--json --summary`).
+- Add deterministic `node:test` unit test suite (`npm test`) wired into `prepublishOnly` and Node 20/22 GitHub Actions CI.
+- Expand live mainnet `npm run smoke` checks to verify cross-exchange liquidity summary and execution ranking across Hyperliquid, OKX, and Kraken.
+
 ## 0.1.1 - 2026-12-21
 
 - Reuse SDK clients lazily across order book fetches via an internal client cache (with `resetExchangeClients()` export).

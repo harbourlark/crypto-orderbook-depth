@@ -11,6 +11,7 @@ import {
 
 export * from './types.js';
 export * from './validation.js';
+export * from './analytics.js';
 export { fetchExchangeOrderBook, resetExchangeClients };
 export { computeDepthReport };
 

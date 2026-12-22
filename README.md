@@ -1,6 +1,6 @@
 # crypto-orderbook-depth
 
-Zero-config TypeScript CLI and library to measure live L2 order book depth, top-of-book spreads, and simulated USD notional execution slippage across Hyperliquid and 9 major crypto exchanges.
+Zero-config TypeScript CLI and library to measure live L2 order book depth, top-of-book spreads, order book imbalance, and simulated USD notional execution slippage across Hyperliquid and 9 major crypto exchanges.
 
 Every request reads public market depth endpoints directly through typed exchange SDKs from [Siebly](https://siebly.io) ([siebly.com](https://siebly.com), [docs.siebly.com](https://docs.siebly.com/)). No API keys or wallet private keys are required for public depth checks.
 
@@ -24,14 +24,14 @@ Every request reads public market depth endpoints directly through typed exchang
 Run straight away with `npx`:
 
 ```bash
-npx crypto-orderbook-depth --symbol BTC --notional 100000
+npx crypto-orderbook-depth --symbol BTC --notional 100000 --summary
 ```
 
 Install globally for the `crypto-depth` command:
 
 ```bash
 npm install -g crypto-orderbook-depth
-crypto-depth --symbol ETH --notional 50000 --exchanges hyperliquid,binance,okx,kraken
+crypto-depth --symbol ETH --notional 50000 --exchanges hyperliquid,binance,okx,kraken --summary
 ```
 
 Or add it as a library in your own TypeScript project:
@@ -48,6 +48,7 @@ npm install crypto-orderbook-depth
 --exchanges <LIST>     Comma-separated exchanges or "all" (default: all)
 --depth <N>            Order book levels requested per exchange (default: 100, max: 500)
 --timeout <MS>         Per-exchange request timeout in ms (default: 8000, max: 60000)
+--summary              Include consolidated cross-exchange liquidity summary
 --json                 Emit machine-readable JSON
 -v, --version          Print CLI version
 -h, --help             Show help
@@ -57,6 +58,10 @@ npm install crypto-orderbook-depth
 
 ```ts
 import { fetchAllDepthReports } from 'crypto-orderbook-depth';
+import {
+  rankVenuesByExecutionCost,
+  summariseCrossExchangeLiquidity,
+} from 'crypto-orderbook-depth/analytics';
 
 const controller = new AbortController();
 
@@ -69,19 +74,27 @@ const reports = await fetchAllDepthReports({
   signal: controller.signal,
 });
 
-for (const r of reports) {
-  if (r.status === 'ok') {
-    console.log(r.exchange, r.market, r.spreadBps, r.buy?.slippageBps, r.sell?.slippageBps);
-  }
-}
+const summary = summariseCrossExchangeLiquidity(reports);
+const ranked = rankVenuesByExecutionCost(reports, 'roundtrip');
+console.log(summary.medianMidPrice, summary.consolidatedSpreadBps, ranked[0]);
 ```
 
-## Development & live smoke check
+## Pure analytics subpath (`crypto-orderbook-depth/analytics`)
+
+Import deterministic, zero-network analytics helpers without pulling in live exchange calls:
+
+- `computeOrderBookImbalance(book, levels)`: top-of-book USD notional imbalance in `[-1, 1]` with `bid-heavy`, `ask-heavy`, or `balanced` classification.
+- `rankVenuesByExecutionCost(reports, side)`: ranks healthy venues by simulated `buy`, `sell`, or `roundtrip` slippage, placing full fills ahead of partial fills.
+- `summariseCrossExchangeLiquidity(reports)`: computes consolidated BBO, crossed-book detection, median mid-price, mid-price dispersion in bps, aggregate +/-10 bps and +/-50 bps depth, and best execution venues.
+- `buildSlippageCurve(book, notionalsUsd)`: evaluates buy and sell execution slippage across a ladder of USD notional sizes.
+
+## Development, tests & live smoke check
 
 ```bash
 npm install
 npm run typecheck
 npm run build
+npm test
 npm run smoke
 ```
 

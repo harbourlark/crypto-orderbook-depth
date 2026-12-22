@@ -1,6 +1,8 @@
 import {
   fetchAllDepthReports,
   normalizeBaseSymbol,
+  rankVenuesByExecutionCost,
+  summariseCrossExchangeLiquidity,
   validateDepth,
   validateExchanges,
   validateNotionalUsd,
@@ -60,6 +62,18 @@ async function main(): Promise<void> {
       `PASS ${r.exchange} (${r.market}): mid=${r.midPrice?.toFixed(2)} spread=${r.spreadBps?.toFixed(2)}bps latency=${r.latencyMs}ms`,
     );
   }
+
+  // 3. Cross-exchange liquidity summary and execution ranking over live reports
+  const summary = summariseCrossExchangeLiquidity(reports);
+  assert(summary.healthyVenues === 3, `Expected 3 healthy venues, got ${summary.healthyVenues}`);
+  assert((summary.medianMidPrice ?? 0) > 0, 'medianMidPrice > 0');
+  assert(summary.consolidatedBestBid !== null && summary.consolidatedBestAsk !== null, 'consolidated BBO');
+  const ranked = rankVenuesByExecutionCost(reports, 'roundtrip');
+  assert(ranked.length === 3 && ranked[0].rank === 1, 'execution ranking');
+  console.log(
+    `PASS summary venues=${summary.healthyVenues} medianMid=${summary.medianMidPrice?.toFixed(2)} dispersion=${summary.midDispersionBps?.toFixed(2)}bps topVenue=${ranked[0].exchange}`,
+  );
+  console.log('ALL SMOKE CHECKS PASSED');
 }
 
 main().catch((err) => {
